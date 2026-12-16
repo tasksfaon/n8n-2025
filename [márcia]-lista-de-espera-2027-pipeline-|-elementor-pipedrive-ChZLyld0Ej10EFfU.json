@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-14T11:29:40.895Z",
+  "updatedAt": "2026-12-15T11:32:45.749Z",
   "createdAt": "2026-09-28T17:27:10.493Z",
   "id": "ChZLyld0Ej10EFfU",
   "name": "[Márcia] Lista de Espera 2027 Pipeline | Elementor Pipedrive",
@@ -420,7 +420,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "Nome",
@@ -429,7 +430,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "Telefone ",
@@ -458,7 +460,8 @@
               "defaultMatch": false,
               "display": true,
               "type": "string",
-              "canBeUsedToMatch": true
+              "canBeUsedToMatch": true,
+              "removed": false
             },
             {
               "id": "UF",
@@ -742,8 +745,8 @@
       }
     ]
   },
-  "versionId": "649e59a4-75b5-45ee-adc6-53ebe5106622",
-  "activeVersionId": "649e59a4-75b5-45ee-adc6-53ebe5106622",
+  "versionId": "4fdf58ea-b702-4407-a9b6-544395947180",
+  "activeVersionId": "4fdf58ea-b702-4407-a9b6-544395947180",
   "triggerCount": 1,
   "shared": [
     {
@@ -755,9 +758,9 @@
     }
   ],
   "activeVersion": {
-    "updatedAt": "2026-12-09T20:26:58.530Z",
-    "createdAt": "2026-12-09T17:26:14.436Z",
-    "versionId": "649e59a4-75b5-45ee-adc6-53ebe5106622",
+    "updatedAt": "2026-12-15T11:32:57.468Z",
+    "createdAt": "2026-12-15T11:32:45.752Z",
+    "versionId": "4fdf58ea-b702-4407-a9b6-544395947180",
     "workflowId": "ChZLyld0Ej10EFfU",
     "nodes": [
       {
@@ -1174,7 +1177,8 @@
                 "defaultMatch": false,
                 "display": true,
                 "type": "string",
-                "canBeUsedToMatch": true
+                "canBeUsedToMatch": true,
+                "removed": false
               },
               {
                 "id": "Nome",
@@ -1183,7 +1187,8 @@
                 "defaultMatch": false,
                 "display": true,
                 "type": "string",
-                "canBeUsedToMatch": true
+                "canBeUsedToMatch": true,
+                "removed": false
               },
               {
                 "id": "Telefone ",
@@ -1212,7 +1217,8 @@
                 "defaultMatch": false,
                 "display": true,
                 "type": "string",
-                "canBeUsedToMatch": true
+                "canBeUsedToMatch": true,
+                "removed": false
               },
               {
                 "id": "UF",
@@ -1445,7 +1451,7 @@
     },
     "nodeGroups": [],
     "authors": "Letícia Piazzetta",
-    "name": "Version 649e59a4",
+    "name": "Version 4fdf58ea",
     "description": "",
     "autosaved": true
   },
