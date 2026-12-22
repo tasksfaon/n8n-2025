@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T16:41:42.459Z",
+  "updatedAt": "2026-12-21T16:05:37.655Z",
   "createdAt": "2026-12-11T16:41:30.152Z",
   "id": "vKzYhvhCF9QZtLmF",
   "name": "[Márcia] Página Dr Ysao Yamamura",
@@ -15,15 +15,595 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        0,
-        0
+        -1504,
+        112
       ],
       "id": "8ee322bd-c812-441e-b0b7-647de292e7d8",
       "name": "Webhook",
       "webhookId": "ce027eec-af72-4d35-a2f2-98e75698d35d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body || {};\n\n// ===============================\n// HELPERS\n// ===============================\nconst norm = (v) => String(v ?? '')\n  .normalize('NFD')\n  .replace(/[̀-ͯ]/g, '')\n  .trim()\n  .toLowerCase();\n\n// Busca o valor por vários nomes possíveis de campo (o form muda de label às vezes)\nconst pick = (...keys) => {\n  for (const k of keys) {\n    const v = body[k];\n    if (v !== undefined && v !== null && String(v).trim() !== '') {\n      return String(v).trim();\n    }\n  }\n  return '';\n};\n\n// Descarta valores de UTM que vieram com placeholder não substituído, ex: \"{{ad.name}\"\nconst cleanUtm = (v) => {\n  const s = String(v ?? '').trim();\n  return s.includes('{{') || s.includes('}}') ? '' : s;\n};\n\n// ===============================\n// 1) TELEFONE\n// ===============================\nconst rawPhone = pick('Telefone', 'telefone', 'WhatsApp', 'Whatsapp', 'Celular');\nlet cleaned = rawPhone.replace(/\\D/g, '');\n\nif (cleaned.startsWith('0')) cleaned = cleaned.replace(/^0+/, ''); // ex: 065...\n\nif (cleaned.length === 10 || cleaned.length === 11) {\n  cleaned = '55' + cleaned;                       // DDD + número\n} else if ((cleaned.length === 12 || cleaned.length === 13) && cleaned.startsWith('55')) {\n  // já está com DDI\n} else {\n  cleaned = '';\n}\n\nconst ddd = cleaned ? cleaned.substring(2, 4) : '';\n\n// ===============================\n// 2) UF\n// ===============================\nconst estadoParaUF = {\n  'ACRE': 'AC', 'ALAGOAS': 'AL', 'AMAPA': 'AP', 'AMAZONAS': 'AM',\n  'BAHIA': 'BA', 'CEARA': 'CE', 'DISTRITO FEDERAL': 'DF', 'ESPIRITO SANTO': 'ES',\n  'GOIAS': 'GO', 'MARANHAO': 'MA', 'MATO GROSSO': 'MT', 'MATO GROSSO DO SUL': 'MS',\n  'MINAS GERAIS': 'MG', 'PARA': 'PA', 'PARAIBA': 'PB', 'PARANA': 'PR',\n  'PERNAMBUCO': 'PE', 'PIAUI': 'PI', 'RIO DE JANEIRO': 'RJ', 'RIO GRANDE DO NORTE': 'RN',\n  'RIO GRANDE DO SUL': 'RS', 'RONDONIA': 'RO', 'RORAIMA': 'RR', 'SANTA CATARINA': 'SC',\n  'SAO PAULO': 'SP', 'SERGIPE': 'SE', 'TOCANTINS': 'TO'\n};\n\nconst ufMap = {\n  AC: 6050, AL: 6051, AP: 6052, AM: 6053,\n  BA: 6054, CE: 6055, DF: 6056, ES: 6057,\n  GO: 6058, MA: 6059, MT: 6060, MS: 6061,\n  MG: 6062, PA: 6063, PB: 6064, PR: 6065,\n  PE: 6066, PI: 6067, RJ: 6068, RN: 6069,\n  RS: 6070, RO: 6071, RR: 6072, SC: 6073,\n  SP: 6074, SE: 6075, TO: 6076\n};\n\n// DDD -> UF (usado quando o formulário não envia a UF)\nconst dddParaUF = {\n  '11':'SP','12':'SP','13':'SP','14':'SP','15':'SP','16':'SP','17':'SP','18':'SP','19':'SP',\n  '21':'RJ','22':'RJ','24':'RJ','27':'ES','28':'ES',\n  '31':'MG','32':'MG','33':'MG','34':'MG','35':'MG','37':'MG','38':'MG',\n  '41':'PR','42':'PR','43':'PR','44':'PR','45':'PR','46':'PR',\n  '47':'SC','48':'SC','49':'SC',\n  '51':'RS','53':'RS','54':'RS','55':'RS',\n  '61':'DF','62':'GO','64':'GO','63':'TO',\n  '65':'MT','66':'MT','67':'MS','68':'AC','69':'RO',\n  '71':'BA','73':'BA','74':'BA','75':'BA','77':'BA',\n  '79':'SE','81':'PE','87':'PE','82':'AL','83':'PB','84':'RN',\n  '85':'CE','88':'CE','86':'PI','89':'PI',\n  '91':'PA','93':'PA','94':'PA','92':'AM','97':'AM',\n  '95':'RR','96':'AP','98':'MA','99':'MA'\n};\n\nconst ufBruto = pick('UF do CRM', 'UF', 'Estado', 'uf');\nconst ufSemAcento = ufBruto\n  .normalize('NFD')\n  .replace(/[̀-ͯ]/g, '')\n  .toUpperCase();\n\nlet ufSigla = ufSemAcento.length === 2\n  ? ufSemAcento\n  : (estadoParaUF[ufSemAcento] || '');\n\nlet ufOrigem = ufSigla ? 'formulario' : '';\n\nif (!ufMap[ufSigla] && ddd && dddParaUF[ddd]) {\n  ufSigla = dddParaUF[ddd];\n  ufOrigem = 'ddd';\n}\nif (!ufMap[ufSigla]) {\n  ufSigla = '';\n  ufOrigem = '';\n}\n\nconst UF_ID = ufMap[ufSigla] ?? null;\n\n// ===============================\n// 3) PROFISSÃO\n// ===============================\nconst profissionalMap = {\n  medico: 2,\n  fisioterapeuta: 3,\n  enfermeiro: 4,\n  nutricionista: 5,\n  outro: 6\n};\n\nconst profBruto = pick('Profissional', 'Profissão', 'Profissao');\nconst mensagem = pick('Mensagem (opcional)', 'Mensagem', 'mensagem');\n\nconst profNormBruto = norm(profBruto);\nconst msgNorm = norm(mensagem);\n\nconst detectar = (txt) => {\n  if (txt.includes('fisio')) return 'fisioterapeuta';\n  if (txt.includes('enferm')) return 'enfermeiro';\n  if (txt.includes('nutri')) return 'nutricionista';\n  return '';\n};\n\nlet textoProfissao;\n\n// \"Não sou médico\" precisa ser testado ANTES de \"medic\", senão cai como médico\nif (/\\bnao\\b/.test(profNormBruto) || profNormBruto === '') {\n  textoProfissao = detectar(profNormBruto) || detectar(msgNorm) || 'outro';\n} else if (profNormBruto.includes('medic')) {\n  textoProfissao = 'medico';\n} else {\n  textoProfissao = detectar(profNormBruto) || 'outro';\n}\n\nconst Profissional_ID = profissionalMap[textoProfissao] ?? null;\n\n// ===============================\n// 4) RETORNO\n// ===============================\nreturn [{\n  json: {\n    Nome: pick('Nome completo', 'Nome', 'nome'),\n    telefoneFormatado: cleaned,\n    ddd,\n    ufTextoRecebido: ufBruto,\n    ufSigla,\n    ufOrigem,                 // 'formulario' | 'ddd' | ''\n    UF_ID,\n    profissaoTextoRecebido: profBruto,\n    profNorm: textoProfissao,\n    Profissional_ID,\n    CRM: pick('CRM', 'crm').replace(/\\D/g, ''),\n    Mensagem: mensagem,\n    DataFormulario: pick('data', 'Data'),\n    Formulario: pick('form_name'),\n    FormID: pick('form_id'),\n    utm_source: cleanUtm(body.utm_source),\n    utm_medium: cleanUtm(body.utm_medium),\n    utm_campaign: cleanUtm(body.utm_campaign),\n    utm_term: cleanUtm(body.utm_term),\n    utm_content: cleanUtm(body.utm_content),\n    origemSite: String(input.headers?.['user-agent'] || '').split('; ')[1] || ''\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1328,
+        112
+      ],
+      "id": "36ce612b-f6df-40b5-8ce7-bca014a40ab6",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fb59dae5-0111-412e-8e34-7ee57c42583f",
+              "name": "Nome",
+              "value": "={{ $('Webhook').item.json.body['Nome completo'] }}",
+              "type": "string"
+            },
+            {
+              "id": "daab8f75-4c69-4fd9-a513-b3c08f95c108",
+              "name": "Email",
+              "value": "={{ $('Webhook').item.json.body.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "9ccdbebc-68f0-4e25-aea6-9c3ea0c62be3",
+              "name": "Telefone",
+              "value": "=",
+              "type": "string"
+            },
+            {
+              "id": "17ecdd99-7ee2-4273-85a8-67b18ab3fdba",
+              "name": "Profissão",
+              "value": "={{ $('Webhook').item.json.body.Profissional }}",
+              "type": "string"
+            },
+            {
+              "id": "ae097603-6a48-4dc5-bdfd-eb75acdfdd13",
+              "name": "CRM",
+              "value": "={{ $('Webhook').item.json.body.CRM }}",
+              "type": "string"
+            },
+            {
+              "id": "a617ee9c-8215-4d38-bf7b-5fe935583c02",
+              "name": "UF",
+              "value": "=",
+              "type": "string"
+            },
+            {
+              "id": "d16163d5-3054-44f8-9924-b2693a84701b",
+              "name": "Mensagem",
+              "value": "={{ $('Webhook').item.json.body['Mensagem (opcional)'] }}",
+              "type": "string"
+            },
+            {
+              "id": "68820f39-5dc4-40ea-8126-d59e93e2ecb2",
+              "name": "utm source",
+              "value": "={{ $('Webhook').item.json.body.utm_source }}",
+              "type": "string"
+            },
+            {
+              "id": "2ab1166e-93f8-466c-a2cf-25e3635f86f1",
+              "name": "utm medium",
+              "value": "={{ $('Webhook').item.json.body.utm_medium }}",
+              "type": "string"
+            },
+            {
+              "id": "4081a115-1b1b-4f8c-accf-d1368c71bf5c",
+              "name": "utm campaign",
+              "value": "={{ $('Webhook').item.json.body.utm_campaign }}",
+              "type": "string"
+            },
+            {
+              "id": "af7b7b66-81ea-4929-b9fb-c8991b1b57a1",
+              "name": "utm content",
+              "value": "={{ $('Webhook').item.json.body.utm_content }}",
+              "type": "string"
+            },
+            {
+              "id": "7748377c-a3f3-4d7f-92f8-0984f76616c5",
+              "name": "utm term",
+              "value": "={{ $('Webhook').item.json.body.utm_term }}",
+              "type": "string"
+            },
+            {
+              "id": "d9af02b2-75cc-4fa5-90d1-9bd032492587",
+              "name": "Data",
+              "value": "={{    new Date().toLocaleString('pt-BR', {      timeZone: 'America/Sao_Paulo',     day: '2-digit',     month: '2-digit',     year: 'numeric',     hour: '2-digit',     minute: '2-digit'   }).replace(',', '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1120,
+        112
+      ],
+      "id": "54f26e93-0d1b-4bc6-8cff-9eced5cc0c47",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        64
+      ],
+      "id": "b1df31c1-af1f-4324-a0fc-aeb436737252",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipedrive.com/v1/persons?api_token=0d41365876c960f504fbf6f8ca965564a77d2b04",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"name\": \"{{ $json.Nome }}\",\n    \"email\": \"{{ $json.Email }}\",\n    \"phone\": \"{{ $json.Telefone }}\",\n\n    \"487088fb302d80a85669079afe41a91a21fd45ff\": \"{{ $json.CRM }}\",\n    \"f77f5009ce48d7b62427c2d0961522f1830eb66e\": \"{{ $json.UF }}\",\n    \"334747750ddbc82c2010b5a75da2d82b3bf71783\": \"{{ $json['Profissão'] }}\",\n\n    \"7094f1773407a5218d265aafdd92b3d789d0b634\": \"{{ $json['utm source'] }}\",\n    \"b86aa7687c10bc080c93a2286f7108395e82ff56\": \"{{ $json['utm medium'] }}\",\n    \"380544a9344190f781b8b37cfbe18e3e56022cc2\": \"{{ $json['utm campaign'] }}\",\n    \"e8679afb73fca6d5d127840349adb093c2643c17\": \"{{ $json['utm content'] }}\",\n    \"8a1560997a6ab74317002c5d779a7bd8fcd48fed\": \"{{ $json['utm term'] }}\",\n\n    \"a58c7a5981502e45f08c88ae54379fb16387547f\": \"{{ $json['utm source'] }}\",\n    \"53e2271622f39f32eecdb9e3c746fd69630e7366\": \"{{ $json.Mensagem }}\"\n  }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -896,
+        208
+      ],
+      "id": "f5a3ffbb-d172-435f-95ac-5434d80f414b",
+      "name": "HTTP Pipedrive Criar Person"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pipedrive.com/v1/deals?api_token=0d41365876c960f504fbf6f8ca965564a77d2b04",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n    \"title\": \"[Neg Turma 58 2027] {{ $('Edit Fields').item.json.Nome }}\",\n    \"person_id\": \"{{ $json.data.id }}\",\n    \"pipeline_id\": 232,\n    \"stage_id\": 1553\n  }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -688,
+        208
+      ],
+      "id": "e66c457c-4dde-449b-8109-815d581c3594",
+      "name": "HTTP Pipedrive Criar Deal"
+    },
+    {
+      "parameters": {
+        "email": "={{ $json.Email }}",
+        "updateIfExists": true,
+        "additionalFields": {
+          "fieldValues": {
+            "property": [
+              {
+                "field": "4",
+                "value": "={{ $json.DDD }}"
+              },
+              {
+                "field": "1",
+                "value": "={{ $json.Profissional }}"
+              },
+              {
+                "field": "2",
+                "value": "={{ $json.UF }}"
+              },
+              {
+                "field": "7",
+                "value": "={{ $json.Mensagem }}"
+              },
+              {
+                "field": "3",
+                "value": "={{ $json.CRM }}"
+              }
+            ]
+          },
+          "firstName": "={{ $json.Nome.split(' ')[0] }}",
+          "lastName": "={{ $json.Nome.split(' ').slice(1).join(' ') }}",
+          "phone": "={{ $json.Telefone }}"
+        }
+      },
+      "type": "n8n-nodes-base.activeCampaign",
+      "typeVersion": 1,
+      "position": [
+        -848,
+        -176
+      ],
+      "id": "9e1ba016-dd4e-4089-a4c7-0f136eada277",
+      "name": "ActiveCampaign",
+      "credentials": {
+        "activeCampaignApi": {
+          "id": "OhdCxnL5hg2HPyeD",
+          "name": "Active dra. Márcia"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contactTag",
+        "tagId": "31",
+        "contactId": "={{ $json.id }}"
+      },
+      "type": "n8n-nodes-base.activeCampaign",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -176
+      ],
+      "id": "ea82730c-a275-4bc2-8cea-065a92a38865",
+      "name": "ActiveCampaign1",
+      "credentials": {
+        "activeCampaignApi": {
+          "id": "OhdCxnL5hg2HPyeD",
+          "name": "Active dra. Márcia"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contactList",
+        "listId": 4,
+        "contactId": "={{ $json.contact }}"
+      },
+      "type": "n8n-nodes-base.activeCampaign",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -176
+      ],
+      "id": "d1b26223-6295-4b3c-8462-8d5d8325ae5a",
+      "name": "ActiveCampaign2",
+      "credentials": {
+        "activeCampaignApi": {
+          "id": "OhdCxnL5hg2HPyeD",
+          "name": "Active dra. Márcia"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sendflow.pro/a/vV9VebSZg7w023jcvfDS",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"apiKey\": \"609d53d3-3c6e-4e97-b4f1-7ad4ff0aa852\",\n  \"phoneNumber\": \"{{ $json.Telefone }}\",\n  \"name\": \"{{ $json.Nome.split(' ')[0] }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -752,
+        -400
+      ],
+      "id": "736cdef5-19cb-4aae-9743-672adb081a36",
+      "name": "HTTP Sendflow"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "=https://docs.google.com/spreadsheets/d/1K6QY5TQMT-V86GEm2BgmUx3qK5TiFepQDjmRGbJJP-E/edit?gid=1764680190#gid=1764680190",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2027659463,
+          "mode": "list",
+          "cachedResultName": "[Filtro] Pipeline ESPECIALIZAÇÃO 2026",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1K6QY5TQMT-V86GEm2BgmUx3qK5TiFepQDjmRGbJJP-E/edit#gid=2027659463"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $json.Email }}",
+            "Data": "={{ $json.Data }}",
+            "Nome": "={{ $json.Nome }}",
+            "Telefone ": "={{ $json.Telefone }}",
+            "Crm": "={{ $json.CRM }}",
+            "UF": "={{ $json.UF }}",
+            "Profissão": "={{ $json['Profissão'] }}",
+            "Mensagem": "={{ $json.Mensagem }}",
+            "utm source": "={{ $json['utm source'] }}",
+            "utm medium": "={{ $json['utm medium'] }}",
+            "utm campaign": "={{ $json['utm campaign'] }}",
+            "utm content": "={{ $json['utm content'] }}",
+            "utm term": "={{ $json['utm term'] }}"
+          },
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Data",
+              "displayName": "Data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nome",
+              "displayName": "Nome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Telefone ",
+              "displayName": "Telefone ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Crm",
+              "displayName": "Crm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "UF",
+              "displayName": "UF",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Profissão",
+              "displayName": "Profissão",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Mensagem",
+              "displayName": "Mensagem",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "utm source",
+              "displayName": "utm source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "utm medium",
+              "displayName": "utm medium",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "utm campaign",
+              "displayName": "utm campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "utm content",
+              "displayName": "utm content",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "utm term",
+              "displayName": "utm term",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -784,
+        32
+      ],
+      "id": "b963d8d5-fc75-4c54-ba12-ac849a6ddbf8",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "W0R4Ys7oQXFuzbM4",
+          "name": "Google Sheets account"
+        }
+      }
     }
   ],
-  "connections": {},
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Pipedrive Criar Person": {
+      "main": [
+        [
+          {
+            "node": "HTTP Pipedrive Criar Deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Pipedrive Criar Deal": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ActiveCampaign": {
+      "main": [
+        [
+          {
+            "node": "ActiveCampaign1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ActiveCampaign1": {
+      "main": [
+        [
+          {
+            "node": "ActiveCampaign2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ActiveCampaign2": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Sendflow": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append or update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
@@ -32,9 +612,51 @@
   "staticData": null,
   "meta": null,
   "nodeGroups": [],
-  "pinData": {},
-  "versionId": "119090ae-a8e4-4845-873d-528f878a0db9",
-  "activeVersionId": "119090ae-a8e4-4845-873d-528f878a0db9",
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "webhook2025.faondigital.com.br",
+            "user-agent": "WordPress/7.2; http://ysaoyamamura.com.br",
+            "content-length": "380",
+            "accept": "*/*",
+            "accept-encoding": "deflate, gzip, br",
+            "content-type": "application/x-www-form-urlencoded",
+            "x-forwarded-for": "191.252.83.215",
+            "x-forwarded-host": "webhook2025.faondigital.com.br",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "252d6c58ebda",
+            "x-real-ip": "191.252.83.215"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "Nome completo": "Robertbub",
+            "Telefone": "541137541",
+            "Email": "axiyozoloci051@gmail.com",
+            "Profissional": "Nao sou medico",
+            "CRM": "Robertbub",
+            "Mensagem (opcional)": "Szia, meg akartam tudni az árát.",
+            "No Label field_fa88c18": "",
+            "data": "19/12/2026",
+            "utm_source": "",
+            "utm_medium": "",
+            "utm_campaign": "",
+            "utm_term": "",
+            "utm_content": "",
+            "form_id": "a588ce3",
+            "form_name": "Lista de espera - Turma 2027 - Pós acupuntura médica"
+          },
+          "webhookUrl": "https://webhook2025.faondigital.com.br/webhook/pagina-dr-ysao",
+          "executionMode": "production"
+        }
+      }
+    ]
+  },
+  "versionId": "79184c4a-f30a-4939-9b06-db91a9c4f342",
+  "activeVersionId": "6bc32679-b755-40b9-ab6a-ece6d9cecfa6",
   "triggerCount": 1,
   "shared": [
     {
@@ -46,9 +668,9 @@
     }
   ],
   "activeVersion": {
-    "updatedAt": "2026-12-11T16:41:45.241Z",
-    "createdAt": "2026-12-11T16:41:42.460Z",
-    "versionId": "119090ae-a8e4-4845-873d-528f878a0db9",
+    "updatedAt": "2026-12-21T16:05:25.463Z",
+    "createdAt": "2026-12-21T16:05:23.834Z",
+    "versionId": "6bc32679-b755-40b9-ab6a-ece6d9cecfa6",
     "workflowId": "vKzYhvhCF9QZtLmF",
     "nodes": [
       {
@@ -60,18 +682,598 @@
         "type": "n8n-nodes-base.webhook",
         "typeVersion": 2.1,
         "position": [
-          0,
-          0
+          -1504,
+          112
         ],
         "id": "8ee322bd-c812-441e-b0b7-647de292e7d8",
         "name": "Webhook",
         "webhookId": "ce027eec-af72-4d35-a2f2-98e75698d35d"
+      },
+      {
+        "parameters": {
+          "jsCode": "const input = $input.first().json;\nconst body = input.body || {};\n\n// ===============================\n// HELPERS\n// ===============================\nconst norm = (v) => String(v ?? '')\n  .normalize('NFD')\n  .replace(/[̀-ͯ]/g, '')\n  .trim()\n  .toLowerCase();\n\n// Busca o valor por vários nomes possíveis de campo (o form muda de label às vezes)\nconst pick = (...keys) => {\n  for (const k of keys) {\n    const v = body[k];\n    if (v !== undefined && v !== null && String(v).trim() !== '') {\n      return String(v).trim();\n    }\n  }\n  return '';\n};\n\n// Descarta valores de UTM que vieram com placeholder não substituído, ex: \"{{ad.name}\"\nconst cleanUtm = (v) => {\n  const s = String(v ?? '').trim();\n  return s.includes('{{') || s.includes('}}') ? '' : s;\n};\n\n// ===============================\n// 1) TELEFONE\n// ===============================\nconst rawPhone = pick('Telefone', 'telefone', 'WhatsApp', 'Whatsapp', 'Celular');\nlet cleaned = rawPhone.replace(/\\D/g, '');\n\nif (cleaned.startsWith('0')) cleaned = cleaned.replace(/^0+/, ''); // ex: 065...\n\nif (cleaned.length === 10 || cleaned.length === 11) {\n  cleaned = '55' + cleaned;                       // DDD + número\n} else if ((cleaned.length === 12 || cleaned.length === 13) && cleaned.startsWith('55')) {\n  // já está com DDI\n} else {\n  cleaned = '';\n}\n\nconst ddd = cleaned ? cleaned.substring(2, 4) : '';\n\n// ===============================\n// 2) UF\n// ===============================\nconst estadoParaUF = {\n  'ACRE': 'AC', 'ALAGOAS': 'AL', 'AMAPA': 'AP', 'AMAZONAS': 'AM',\n  'BAHIA': 'BA', 'CEARA': 'CE', 'DISTRITO FEDERAL': 'DF', 'ESPIRITO SANTO': 'ES',\n  'GOIAS': 'GO', 'MARANHAO': 'MA', 'MATO GROSSO': 'MT', 'MATO GROSSO DO SUL': 'MS',\n  'MINAS GERAIS': 'MG', 'PARA': 'PA', 'PARAIBA': 'PB', 'PARANA': 'PR',\n  'PERNAMBUCO': 'PE', 'PIAUI': 'PI', 'RIO DE JANEIRO': 'RJ', 'RIO GRANDE DO NORTE': 'RN',\n  'RIO GRANDE DO SUL': 'RS', 'RONDONIA': 'RO', 'RORAIMA': 'RR', 'SANTA CATARINA': 'SC',\n  'SAO PAULO': 'SP', 'SERGIPE': 'SE', 'TOCANTINS': 'TO'\n};\n\nconst ufMap = {\n  AC: 6050, AL: 6051, AP: 6052, AM: 6053,\n  BA: 6054, CE: 6055, DF: 6056, ES: 6057,\n  GO: 6058, MA: 6059, MT: 6060, MS: 6061,\n  MG: 6062, PA: 6063, PB: 6064, PR: 6065,\n  PE: 6066, PI: 6067, RJ: 6068, RN: 6069,\n  RS: 6070, RO: 6071, RR: 6072, SC: 6073,\n  SP: 6074, SE: 6075, TO: 6076\n};\n\n// DDD -> UF (usado quando o formulário não envia a UF)\nconst dddParaUF = {\n  '11':'SP','12':'SP','13':'SP','14':'SP','15':'SP','16':'SP','17':'SP','18':'SP','19':'SP',\n  '21':'RJ','22':'RJ','24':'RJ','27':'ES','28':'ES',\n  '31':'MG','32':'MG','33':'MG','34':'MG','35':'MG','37':'MG','38':'MG',\n  '41':'PR','42':'PR','43':'PR','44':'PR','45':'PR','46':'PR',\n  '47':'SC','48':'SC','49':'SC',\n  '51':'RS','53':'RS','54':'RS','55':'RS',\n  '61':'DF','62':'GO','64':'GO','63':'TO',\n  '65':'MT','66':'MT','67':'MS','68':'AC','69':'RO',\n  '71':'BA','73':'BA','74':'BA','75':'BA','77':'BA',\n  '79':'SE','81':'PE','87':'PE','82':'AL','83':'PB','84':'RN',\n  '85':'CE','88':'CE','86':'PI','89':'PI',\n  '91':'PA','93':'PA','94':'PA','92':'AM','97':'AM',\n  '95':'RR','96':'AP','98':'MA','99':'MA'\n};\n\nconst ufBruto = pick('UF do CRM', 'UF', 'Estado', 'uf');\nconst ufSemAcento = ufBruto\n  .normalize('NFD')\n  .replace(/[̀-ͯ]/g, '')\n  .toUpperCase();\n\nlet ufSigla = ufSemAcento.length === 2\n  ? ufSemAcento\n  : (estadoParaUF[ufSemAcento] || '');\n\nlet ufOrigem = ufSigla ? 'formulario' : '';\n\nif (!ufMap[ufSigla] && ddd && dddParaUF[ddd]) {\n  ufSigla = dddParaUF[ddd];\n  ufOrigem = 'ddd';\n}\nif (!ufMap[ufSigla]) {\n  ufSigla = '';\n  ufOrigem = '';\n}\n\nconst UF_ID = ufMap[ufSigla] ?? null;\n\n// ===============================\n// 3) PROFISSÃO\n// ===============================\nconst profissionalMap = {\n  medico: 2,\n  fisioterapeuta: 3,\n  enfermeiro: 4,\n  nutricionista: 5,\n  outro: 6\n};\n\nconst profBruto = pick('Profissional', 'Profissão', 'Profissao');\nconst mensagem = pick('Mensagem (opcional)', 'Mensagem', 'mensagem');\n\nconst profNormBruto = norm(profBruto);\nconst msgNorm = norm(mensagem);\n\nconst detectar = (txt) => {\n  if (txt.includes('fisio')) return 'fisioterapeuta';\n  if (txt.includes('enferm')) return 'enfermeiro';\n  if (txt.includes('nutri')) return 'nutricionista';\n  return '';\n};\n\nlet textoProfissao;\n\n// \"Não sou médico\" precisa ser testado ANTES de \"medic\", senão cai como médico\nif (/\\bnao\\b/.test(profNormBruto) || profNormBruto === '') {\n  textoProfissao = detectar(profNormBruto) || detectar(msgNorm) || 'outro';\n} else if (profNormBruto.includes('medic')) {\n  textoProfissao = 'medico';\n} else {\n  textoProfissao = detectar(profNormBruto) || 'outro';\n}\n\nconst Profissional_ID = profissionalMap[textoProfissao] ?? null;\n\n// ===============================\n// 4) RETORNO\n// ===============================\nreturn [{\n  json: {\n    Nome: pick('Nome completo', 'Nome', 'nome'),\n    telefoneFormatado: cleaned,\n    ddd,\n    ufTextoRecebido: ufBruto,\n    ufSigla,\n    ufOrigem,                 // 'formulario' | 'ddd' | ''\n    UF_ID,\n    profissaoTextoRecebido: profBruto,\n    profNorm: textoProfissao,\n    Profissional_ID,\n    CRM: pick('CRM', 'crm').replace(/\\D/g, ''),\n    Mensagem: mensagem,\n    DataFormulario: pick('data', 'Data'),\n    Formulario: pick('form_name'),\n    FormID: pick('form_id'),\n    utm_source: cleanUtm(body.utm_source),\n    utm_medium: cleanUtm(body.utm_medium),\n    utm_campaign: cleanUtm(body.utm_campaign),\n    utm_term: cleanUtm(body.utm_term),\n    utm_content: cleanUtm(body.utm_content),\n    origemSite: String(input.headers?.['user-agent'] || '').split('; ')[1] || ''\n  }\n}];"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -1328,
+          112
+        ],
+        "id": "36ce612b-f6df-40b5-8ce7-bca014a40ab6",
+        "name": "Code in JavaScript"
+      },
+      {
+        "parameters": {
+          "assignments": {
+            "assignments": [
+              {
+                "id": "fb59dae5-0111-412e-8e34-7ee57c42583f",
+                "name": "Nome",
+                "value": "={{ $('Webhook').item.json.body['Nome completo'] }}",
+                "type": "string"
+              },
+              {
+                "id": "daab8f75-4c69-4fd9-a513-b3c08f95c108",
+                "name": "Email",
+                "value": "={{ $('Webhook').item.json.body.Email }}",
+                "type": "string"
+              },
+              {
+                "id": "9ccdbebc-68f0-4e25-aea6-9c3ea0c62be3",
+                "name": "Telefone",
+                "value": "=",
+                "type": "string"
+              },
+              {
+                "id": "17ecdd99-7ee2-4273-85a8-67b18ab3fdba",
+                "name": "Profissão",
+                "value": "={{ $('Webhook').item.json.body.Profissional }}",
+                "type": "string"
+              },
+              {
+                "id": "ae097603-6a48-4dc5-bdfd-eb75acdfdd13",
+                "name": "CRM",
+                "value": "={{ $('Webhook').item.json.body.CRM }}",
+                "type": "string"
+              },
+              {
+                "id": "a617ee9c-8215-4d38-bf7b-5fe935583c02",
+                "name": "UF",
+                "value": "=",
+                "type": "string"
+              },
+              {
+                "id": "d16163d5-3054-44f8-9924-b2693a84701b",
+                "name": "Mensagem",
+                "value": "={{ $('Webhook').item.json.body['Mensagem (opcional)'] }}",
+                "type": "string"
+              },
+              {
+                "id": "68820f39-5dc4-40ea-8126-d59e93e2ecb2",
+                "name": "utm source",
+                "value": "={{ $('Webhook').item.json.body.utm_source }}",
+                "type": "string"
+              },
+              {
+                "id": "2ab1166e-93f8-466c-a2cf-25e3635f86f1",
+                "name": "utm medium",
+                "value": "={{ $('Webhook').item.json.body.utm_medium }}",
+                "type": "string"
+              },
+              {
+                "id": "4081a115-1b1b-4f8c-accf-d1368c71bf5c",
+                "name": "utm campaign",
+                "value": "={{ $('Webhook').item.json.body.utm_campaign }}",
+                "type": "string"
+              },
+              {
+                "id": "af7b7b66-81ea-4929-b9fb-c8991b1b57a1",
+                "name": "utm content",
+                "value": "={{ $('Webhook').item.json.body.utm_content }}",
+                "type": "string"
+              },
+              {
+                "id": "7748377c-a3f3-4d7f-92f8-0984f76616c5",
+                "name": "utm term",
+                "value": "={{ $('Webhook').item.json.body.utm_term }}",
+                "type": "string"
+              },
+              {
+                "id": "d9af02b2-75cc-4fa5-90d1-9bd032492587",
+                "name": "Data",
+                "value": "={{    new Date().toLocaleString('pt-BR', {      timeZone: 'America/Sao_Paulo',     day: '2-digit',     month: '2-digit',     year: 'numeric',     hour: '2-digit',     minute: '2-digit'   }).replace(',', '') }}",
+                "type": "string"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          -1120,
+          112
+        ],
+        "id": "54f26e93-0d1b-4bc6-8cff-9eced5cc0c47",
+        "name": "Edit Fields"
+      },
+      {
+        "parameters": {},
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          -160,
+          64
+        ],
+        "id": "b1df31c1-af1f-4324-a0fc-aeb436737252",
+        "name": "No Operation, do nothing"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.pipedrive.com/v1/persons?api_token=0d41365876c960f504fbf6f8ca965564a77d2b04",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n    \"name\": \"{{ $json.Nome }}\",\n    \"email\": \"{{ $json.Email }}\",\n    \"phone\": \"{{ $json.Telefone }}\",\n\n    \"487088fb302d80a85669079afe41a91a21fd45ff\": \"{{ $json.CRM }}\",\n    \"f77f5009ce48d7b62427c2d0961522f1830eb66e\": \"{{ $json.UF }}\",\n    \"334747750ddbc82c2010b5a75da2d82b3bf71783\": \"{{ $json['Profissão'] }}\",\n\n    \"7094f1773407a5218d265aafdd92b3d789d0b634\": \"{{ $json['utm source'] }}\",\n    \"b86aa7687c10bc080c93a2286f7108395e82ff56\": \"{{ $json['utm medium'] }}\",\n    \"380544a9344190f781b8b37cfbe18e3e56022cc2\": \"{{ $json['utm campaign'] }}\",\n    \"e8679afb73fca6d5d127840349adb093c2643c17\": \"{{ $json['utm content'] }}\",\n    \"8a1560997a6ab74317002c5d779a7bd8fcd48fed\": \"{{ $json['utm term'] }}\",\n\n    \"a58c7a5981502e45f08c88ae54379fb16387547f\": \"{{ $json['utm source'] }}\",\n    \"53e2271622f39f32eecdb9e3c746fd69630e7366\": \"{{ $json.Mensagem }}\"\n  }",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.3,
+        "position": [
+          -896,
+          208
+        ],
+        "id": "f5a3ffbb-d172-435f-95ac-5434d80f414b",
+        "name": "HTTP Pipedrive Criar Person"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.pipedrive.com/v1/deals?api_token=0d41365876c960f504fbf6f8ca965564a77d2b04",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n    \"title\": \"[Neg Turma 58 2027] {{ $('Edit Fields').item.json.Nome }}\",\n    \"person_id\": \"{{ $json.data.id }}\",\n    \"pipeline_id\": 232,\n    \"stage_id\": 1553\n  }",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.3,
+        "position": [
+          -688,
+          208
+        ],
+        "id": "e66c457c-4dde-449b-8109-815d581c3594",
+        "name": "HTTP Pipedrive Criar Deal"
+      },
+      {
+        "parameters": {
+          "email": "={{ $json.Email }}",
+          "updateIfExists": true,
+          "additionalFields": {
+            "fieldValues": {
+              "property": [
+                {
+                  "field": "4",
+                  "value": "={{ $json.DDD }}"
+                },
+                {
+                  "field": "1",
+                  "value": "={{ $json.Profissional }}"
+                },
+                {
+                  "field": "2",
+                  "value": "={{ $json.UF }}"
+                },
+                {
+                  "field": "7",
+                  "value": "={{ $json.Mensagem }}"
+                },
+                {
+                  "field": "3",
+                  "value": "={{ $json.CRM }}"
+                }
+              ]
+            },
+            "firstName": "={{ $json.Nome.split(' ')[0] }}",
+            "lastName": "={{ $json.Nome.split(' ').slice(1).join(' ') }}",
+            "phone": "={{ $json.Telefone }}"
+          }
+        },
+        "type": "n8n-nodes-base.activeCampaign",
+        "typeVersion": 1,
+        "position": [
+          -848,
+          -176
+        ],
+        "id": "9e1ba016-dd4e-4089-a4c7-0f136eada277",
+        "name": "ActiveCampaign",
+        "credentials": {
+          "activeCampaignApi": {
+            "id": "OhdCxnL5hg2HPyeD",
+            "name": "Active dra. Márcia"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "resource": "contactTag",
+          "tagId": "31",
+          "contactId": "={{ $json.id }}"
+        },
+        "type": "n8n-nodes-base.activeCampaign",
+        "typeVersion": 1,
+        "position": [
+          -656,
+          -176
+        ],
+        "id": "ea82730c-a275-4bc2-8cea-065a92a38865",
+        "name": "ActiveCampaign1",
+        "credentials": {
+          "activeCampaignApi": {
+            "id": "OhdCxnL5hg2HPyeD",
+            "name": "Active dra. Márcia"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "resource": "contactList",
+          "listId": 4,
+          "contactId": "={{ $json.contact }}"
+        },
+        "type": "n8n-nodes-base.activeCampaign",
+        "typeVersion": 1,
+        "position": [
+          -480,
+          -176
+        ],
+        "id": "d1b26223-6295-4b3c-8462-8d5d8325ae5a",
+        "name": "ActiveCampaign2",
+        "credentials": {
+          "activeCampaignApi": {
+            "id": "OhdCxnL5hg2HPyeD",
+            "name": "Active dra. Márcia"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "https://sendflow.pro/a/vV9VebSZg7w023jcvfDS",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"apiKey\": \"609d53d3-3c6e-4e97-b4f1-7ad4ff0aa852\",\n  \"phoneNumber\": \"{{ $json.Telefone }}\",\n  \"name\": \"{{ $json.Nome.split(' ')[0] }}\"\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          -752,
+          -400
+        ],
+        "id": "736cdef5-19cb-4aae-9743-672adb081a36",
+        "name": "HTTP Sendflow"
+      },
+      {
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "value": "=https://docs.google.com/spreadsheets/d/1K6QY5TQMT-V86GEm2BgmUx3qK5TiFepQDjmRGbJJP-E/edit?gid=1764680190#gid=1764680190",
+            "mode": "url"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": 2027659463,
+            "mode": "list",
+            "cachedResultName": "[Filtro] Pipeline ESPECIALIZAÇÃO 2026",
+            "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1K6QY5TQMT-V86GEm2BgmUx3qK5TiFepQDjmRGbJJP-E/edit#gid=2027659463"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Email": "={{ $json.Email }}",
+              "Data": "={{ $json.Data }}",
+              "Nome": "={{ $json.Nome }}",
+              "Telefone ": "={{ $json.Telefone }}",
+              "Crm": "={{ $json.CRM }}",
+              "UF": "={{ $json.UF }}",
+              "Profissão": "={{ $json['Profissão'] }}",
+              "Mensagem": "={{ $json.Mensagem }}",
+              "utm source": "={{ $json['utm source'] }}",
+              "utm medium": "={{ $json['utm medium'] }}",
+              "utm campaign": "={{ $json['utm campaign'] }}",
+              "utm content": "={{ $json['utm content'] }}",
+              "utm term": "={{ $json['utm term'] }}"
+            },
+            "matchingColumns": [
+              "Telefone "
+            ],
+            "schema": [
+              {
+                "id": "Data",
+                "displayName": "Data",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Nome",
+                "displayName": "Nome",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Telefone ",
+                "displayName": "Telefone ",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Email",
+                "displayName": "Email",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Crm",
+                "displayName": "Crm",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "UF",
+                "displayName": "UF",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Profissão",
+                "displayName": "Profissão",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Mensagem",
+                "displayName": "Mensagem",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "utm source",
+                "displayName": "utm source",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "utm medium",
+                "displayName": "utm medium",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "utm campaign",
+                "displayName": "utm campaign",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "utm content",
+                "displayName": "utm content",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "utm term",
+                "displayName": "utm term",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.7,
+        "position": [
+          -784,
+          32
+        ],
+        "id": "b963d8d5-fc75-4c54-ba12-ac849a6ddbf8",
+        "name": "Append or update row in sheet",
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "W0R4Ys7oQXFuzbM4",
+            "name": "Google Sheets account"
+          }
+        }
       }
     ],
-    "connections": {},
+    "connections": {
+      "Code in JavaScript": {
+        "main": [
+          [
+            {
+              "node": "Edit Fields",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Edit Fields": {
+        "main": [
+          [
+            {
+              "node": "Append or update row in sheet",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Pipedrive Criar Person": {
+        "main": [
+          [
+            {
+              "node": "HTTP Pipedrive Criar Deal",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Pipedrive Criar Deal": {
+        "main": [
+          [
+            {
+              "node": "No Operation, do nothing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "ActiveCampaign": {
+        "main": [
+          [
+            {
+              "node": "ActiveCampaign1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "ActiveCampaign1": {
+        "main": [
+          [
+            {
+              "node": "ActiveCampaign2",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "ActiveCampaign2": {
+        "main": [
+          [
+            {
+              "node": "No Operation, do nothing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Sendflow": {
+        "main": [
+          [
+            {
+              "node": "No Operation, do nothing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Append or update row in sheet": {
+        "main": [
+          [
+            {
+              "node": "No Operation, do nothing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Webhook": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
     "nodeGroups": [],
     "authors": "Letícia Piazzetta",
-    "name": "Version 119090ae",
+    "name": "Version 6bc32679",
     "description": "",
     "autosaved": true
   },
