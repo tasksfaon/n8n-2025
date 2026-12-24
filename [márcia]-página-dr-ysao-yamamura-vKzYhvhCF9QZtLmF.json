@@ -656,7 +656,7 @@
     ]
   },
   "versionId": "79184c4a-f30a-4939-9b06-db91a9c4f342",
-  "activeVersionId": "6bc32679-b755-40b9-ab6a-ece6d9cecfa6",
+  "activeVersionId": "79184c4a-f30a-4939-9b06-db91a9c4f342",
   "triggerCount": 1,
   "shared": [
     {
@@ -668,9 +668,9 @@
     }
   ],
   "activeVersion": {
-    "updatedAt": "2026-12-21T16:05:25.463Z",
-    "createdAt": "2026-12-21T16:05:23.834Z",
-    "versionId": "6bc32679-b755-40b9-ab6a-ece6d9cecfa6",
+    "updatedAt": "2026-12-24T02:32:30.847Z",
+    "createdAt": "2026-12-21T16:05:37.657Z",
+    "versionId": "79184c4a-f30a-4939-9b06-db91a9c4f342",
     "workflowId": "vKzYhvhCF9QZtLmF",
     "nodes": [
       {
@@ -1004,7 +1004,7 @@
               "utm term": "={{ $json['utm term'] }}"
             },
             "matchingColumns": [
-              "Telefone "
+              "Email"
             ],
             "schema": [
               {
@@ -1273,7 +1273,7 @@
     },
     "nodeGroups": [],
     "authors": "Letícia Piazzetta",
-    "name": "Version 6bc32679",
+    "name": "Version 79184c4a",
     "description": "",
     "autosaved": true
   },
